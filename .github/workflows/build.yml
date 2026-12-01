@@ -1,9 +1,11 @@
 name: Build ChatBloom APK
-
 on:
   push:
     branches: [main, master]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -29,7 +31,6 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      # The GitHub runner already ships the Android SDK, so no setup-android step is needed.
       - name: Accept Android licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
 
@@ -37,14 +38,23 @@ jobs:
         with:
           gradle-version: 8.7
 
-      - name: Build debug APK
+      - name: Build signed release APK
         working-directory: ${{ env.ROOT }}
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: gradle assembleRelease --no-daemon --stacktrace -PbuildNum=${{ github.run_number }} -PghRepo=${{ github.repository }}
 
       - name: Collect APK
-        run: cp "$ROOT/app/build/outputs/apk/debug/app-debug.apk" ChatBloom.apk
+        run: cp "$ROOT/app/build/outputs/apk/release/app-release.apk" ChatBloom.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: ChatBloom-APK
           path: ChatBloom.apk
+
+      - name: Publish GitHub release (the app updates itself from this)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: ChatBloom build ${{ github.run_number }}
+          body: Auto-built ChatBloom APK. Open the app, go to Style, then App updates.
+          files: ChatBloom.apk
+          make_latest: true
